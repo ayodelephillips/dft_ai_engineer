@@ -1,0 +1,23 @@
+PLAN.md
+
+# Byte-compiled
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environment
+.venv/
+
+# Environment file (user-supplied, never committed)
+.env
+
+# Chroma index (gitignored per PLAN §4a / §11)
+.chroma/
+
+# Caches and build artifacts
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
