@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -10,23 +13,22 @@ from govdocs.config import AppConfig, load_config
 
 def test_defaults_match_plan() -> None:
     config = AppConfig()
-    assert config.docs_repo == "https://github.com/greg3000/AI-Eng-Exercise"
-    assert config.docs_ref == "main"
+    assert config.docs_repo == "greg3000/AI-Eng-Exercise"
+    assert config.docs_ref == "f05ca684ec3874465219325b4dc5f9164ae73932"
     assert config.docs_path == "govuk_motoring_docs"
     assert config.eval_file == "eval_file.csv"
     assert config.embedding_model == "BAAI/bge-small-en-v1.5"
     assert config.llm_model == "gemini-2.5-flash"
     assert config.chroma_dir == ".chroma"
     assert config.chroma_collection == "govdocs"
-    # gemini_api_key is environment-dependent; not asserted here
 
 
 def test_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DOCS_REF", "f05ca684ec3874465219325b4dc5f9164ae73932")
+    monkeypatch.setenv("DOCS_REF", "main")
     monkeypatch.setenv("LLM_MODEL", "gemini-2.0-flash")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key-123")
     config = AppConfig()
-    assert config.docs_ref == "f05ca684ec3874465219325b4dc5f9164ae73932"
+    assert config.docs_ref == "main"
     assert config.llm_model == "gemini-2.0-flash"
     assert config.gemini_api_key == "test-key-123"
 
@@ -36,16 +38,24 @@ def test_empty_docs_ref_rejected() -> None:
         AppConfig(docs_ref="")
 
 
-def test_empty_chroma_dir_rejected() -> None:
+def test_docs_repo_must_be_owner_slash_repo() -> None:
     with pytest.raises(ValidationError):
-        AppConfig(chroma_dir="")
+        AppConfig(docs_repo="https://github.com/owner/repo")
 
 
-def test_non_http_docs_repo_rejected() -> None:
-    with pytest.raises(ValidationError):
-        AppConfig(docs_repo="ftp://example.com/repo")
+def test_load_config_exports_dotenv_and_shell_wins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # conftest.py runs each test in an empty folder, so this .env is the only one.
+    Path(".env").write_text(
+        "LANGSMITH_PROJECT=from-dotenv\nDOCS_REF=from-dotenv\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("DOCS_REF", "from-shell")
+    # Record the original value so pytest restores it after load_dotenv sets it.
+    monkeypatch.setenv("LANGSMITH_PROJECT", "placeholder")
+    monkeypatch.delenv("LANGSMITH_PROJECT")
 
-
-def test_load_config_returns_appconfig() -> None:
     config = load_config()
-    assert isinstance(config, AppConfig)
+
+    assert os.environ["LANGSMITH_PROJECT"] == "from-dotenv"
+    assert config.docs_ref == "from-shell"
