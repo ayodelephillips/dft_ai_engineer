@@ -6,15 +6,15 @@ Secrets are never logged or included in error messages.
 
 from __future__ import annotations
 
-from pydantic import Field, model_validator
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class AppConfig(BaseSettings):
     """Runtime configuration.
 
-    Fields map one-to-one to environment variables. `docs_ref` defaults to `main` per the linked source URLs;
-    note that `main` breaks reproducibility versus a pinned commit SHA.
+    Fields map one-to-one to environment variables. `docs_ref` defaults to a
+    pinned commit so runs are reproducible; `main` is allowed but may change.
     """
 
     model_config = SettingsConfigDict(
@@ -23,11 +23,12 @@ class AppConfig(BaseSettings):
 
     # Document source
     docs_repo: str = Field(
-        default="https://github.com/greg3000/AI-Eng-Exercise",
-        description="Fully qualified GitHub repository URL",
+        default="greg3000/AI-Eng-Exercise",
+        pattern=r"^[\w.-]+/[\w.-]+$",
+        description="GitHub repository as owner/repo",
     )
     docs_ref: str = Field(
-        default="main",
+        default="f05ca684ec3874465219325b4dc5f9164ae73932",
         min_length=1,
         description="Git ref (commit SHA or branch) to fetch documents from",
     )
@@ -80,23 +81,5 @@ class AppConfig(BaseSettings):
     max_archive_bytes: int = Field(default=100 * 1024 * 1024, gt=0)  # 100 MB
     max_member_bytes: int = Field(default=10 * 1024 * 1024, gt=0)  # 10 MB
 
-    # Chunking
-    chunk_size_tokens: int = Field(
-        default=400, gt=0
-    )  # size of chunks kept under 512 for embedding model
-    chunk_overlap_tokens: int = Field(default=50, ge=0)  # overlap between chunks
-
-    @model_validator(mode="after")
-    def _validate_repo_url(self) -> AppConfig:
-        if not self.docs_repo.startswith(("http://", "https://")):
-            raise ValueError("docs_repo must be an HTTP(S) URL")
-        return self
-
-
-def load_config() -> AppConfig:
-    """Load and validate configuration from environment once at startup.
-
-    Raises `pydantic.ValidationError` with a clear message if required fields
-    are missing or invalid. No secret values are included in the error.
-    """
-    return AppConfig()
+    # Chunking: kept under the embedding model's 512-token input limit.
+    chunk_size_tokens: int = Field(default=400, gt=0)

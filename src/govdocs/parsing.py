@@ -16,16 +16,15 @@ class ParsedDocument:
     title: str
     source: str
     last_updated: date
-    retrieved: date
     licence: str
     body: str
 
 
 def parse_document(filename: str, text: str) -> ParsedDocument:
-    """Parse a GOV.UK motoring document into header metadata and body text.
+    """Parse a GOV.UK motoring document into header metadata and a normalised body.
 
     Fails loudly, naming the file, if a required header field is missing
-    or the date does not parse.
+    or the last-updated date does not parse.
     """
     separator = "-" * 60
     separator_index = text.find(separator)
@@ -46,20 +45,13 @@ def parse_document(filename: str, text: str) -> ParsedDocument:
     if missing:
         raise ParsingError(f"{filename}: missing header fields: {', '.join(missing)}")
 
+    # The corpus uses full ISO 8601 timestamps (2025-01-01T00:01:01+00:00);
+    # fromisoformat also accepts a plain date. Only the date part is kept.
     try:
-        last_updated = datetime.strptime(
-            header_fields["Last updated"], "%Y-%m-%d"
-        ).date()
+        last_updated = datetime.fromisoformat(header_fields["Last updated"]).date()
     except ValueError as exc:
         raise ParsingError(
             f"{filename}: invalid 'Last updated' date: {header_fields['Last updated']}"
-        ) from exc
-
-    try:
-        retrieved = datetime.strptime(header_fields["Retrieved"], "%Y-%m-%d").date()
-    except ValueError as exc:
-        raise ParsingError(
-            f"{filename}: invalid 'Retrieved' date: {header_fields['Retrieved']}"
         ) from exc
 
     return ParsedDocument(
@@ -67,26 +59,21 @@ def parse_document(filename: str, text: str) -> ParsedDocument:
         title=header_fields["Title"],
         source=header_fields["Source"],
         last_updated=last_updated,
-        retrieved=retrieved,
         licence=header_fields["Licence"],
-        body=body,
+        body=normalise_body(body),
     )
 
 
-BOILERPLATE_LINES = frozenset(
-    {
-        "Start now",
-        "Sign in to ...",
-        "This page is also available in Welsh",
-    }
-)
+def _is_boilerplate(line: str) -> bool:
+    # Only lines that never carry an answer. "Sign in ..." lines are kept
+    # because some of them include real instructions.
+    return line == "Start now" or "available in Welsh" in line
 
 
 def normalise_body(text: str) -> str:
     """Normalise document body text.
 
-    Re-joins dangling bullet markers, collapses repeated blank lines,
-    and drops known boilerplate lines.
+    Re-joins dangling bullet markers and drops known boilerplate lines.
     """
     lines = text.splitlines()
     normalised: list[str] = []
@@ -96,18 +83,12 @@ def normalise_body(text: str) -> str:
         line = lines[i]
         stripped = line.strip()
 
-        # Drop known boilerplate lines
-        if stripped in BOILERPLATE_LINES:
+        if _is_boilerplate(stripped):
             i += 1
             continue
 
         # Re-join dangling bullet markers: "- " line, blank line, then text
-        if (
-            line.startswith("- ")
-            and line.strip() == "-"
-            and i + 2 < len(lines)
-            and lines[i + 1].strip() == ""
-        ):
+        if stripped == "-" and i + 2 < len(lines) and lines[i + 1].strip() == "":
             bullet_text = lines[i + 2].strip()
             normalised.append(f"- {bullet_text}")
             i += 3
@@ -116,16 +97,4 @@ def normalise_body(text: str) -> str:
         normalised.append(line)
         i += 1
 
-    # Collapse 3+ blank lines to 2
-    result_lines: list[str] = []
-    blank_count = 0
-    for line in normalised:
-        if line.strip() == "":
-            blank_count += 1
-            if blank_count <= 2:
-                result_lines.append(line)
-        else:
-            blank_count = 0
-            result_lines.append(line)
-
-    return "\n".join(result_lines).strip()
+    return "\n".join(normalised).strip()

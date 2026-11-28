@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from dataclasses import dataclass
 
 from govdocs.config import AppConfig
@@ -22,27 +24,24 @@ class Chunk:
 
 def chunk_document(doc: ParsedDocument, config: AppConfig) -> list[Chunk]:
     """Split a parsed document into section-level chunks."""
+    doc_id = doc.filename.removesuffix(".txt")
+    last_updated = doc.last_updated.isoformat()
     chunks: list[Chunk] = []
-    sections = _split_sections(doc.body)
 
-    for section_title, section_text in sections:
-        section_chunks = _pack_section(
-            section_text, config.chunk_size_tokens, config.chunk_overlap_tokens
-        )
-        for chunk_text in section_chunks:
-            chunk_id = f"{_doc_id(doc.filename)}#{len(chunks)}"
+    for section, section_text in _split_sections(doc.body):
+        paragraphs = _render_tables(_paragraphs(section_text))
+        for chunk_text in _pack(paragraphs, config.chunk_size_tokens):
             chunks.append(
                 Chunk(
-                    chunk_id=chunk_id,
-                    doc_id=_doc_id(doc.filename),
+                    chunk_id=f"{doc_id}#{len(chunks)}",
+                    doc_id=doc_id,
                     title=doc.title,
-                    section=section_title,
+                    section=section,
                     source_url=doc.source,
-                    last_updated=doc.last_updated.isoformat(),
+                    last_updated=last_updated,
                     licence=doc.licence,
                     text=(
-                        f"{doc.title} > {section_title} "
-                        f"(last updated {doc.last_updated.isoformat()})\n"
+                        f"{doc.title} > {section} (last updated {last_updated})\n"
                         f"{chunk_text}"
                     ),
                 )
@@ -51,21 +50,13 @@ def chunk_document(doc: ParsedDocument, config: AppConfig) -> list[Chunk]:
     return chunks
 
 
-def _doc_id(filename: str) -> str:
-    """Return the document ID (filename stem without extension)."""
-    if filename.endswith(".txt"):
-        return filename[:-4]
-    return filename
-
-
 def _split_sections(body: str) -> list[tuple[str, str]]:
     """Split body text on ## heading lines."""
-    lines = body.splitlines()
     sections: list[tuple[str, str]] = []
     current_title = "Full document"
     current_lines: list[str] = []
 
-    for line in lines:
+    for line in body.splitlines():
         if line.startswith("## "):
             if current_lines:
                 sections.append((current_title, "\n".join(current_lines)))
@@ -80,49 +71,86 @@ def _split_sections(body: str) -> list[tuple[str, str]]:
     return sections
 
 
-def _pack_section(text: str, size_tokens: int, overlap_tokens: int) -> list[str]:
-    """Pack whole paragraphs up to a token size limit.
+def _paragraphs(text: str) -> list[str]:
+    """Split text on blank lines, dropping empty pieces."""
+    return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
 
-    Uses a chars/4 heuristic for token estimation.
+
+def _render_tables(paragraphs: list[str]) -> list[str]:
+    """Rewrite flattened tables so each row is one self-describing paragraph.
+
+    In the source files every table cell is a line starting with "|" and rows
+    are usually separated by blank lines. A cell such as "£200" means nothing
+    on its own, so each row becomes "Header: value; Header: value".
     """
-    paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
-    if not paragraphs:
-        return []
+    output: list[str] = []
+    table: list[str] = []
+    for paragraph in paragraphs:
+        if paragraph.startswith("|"):
+            table.append(paragraph)
+            continue
+        if table:
+            output.extend(_render_table(table))
+            table = []
+        output.append(paragraph)
+    if table:
+        output.extend(_render_table(table))
+    return output
 
-    size_chars = size_tokens * 4
-    overlap_chars = overlap_tokens * 4
 
+def _render_table(groups: list[str]) -> list[str]:
+    """Render one table (its blank-line-separated groups) as one line per row.
+
+    A few tables have a blank line inside a row, so the groups are not always
+    rows. Each cell is still exactly one "|" line, so the cells are regrouped
+    using the most common row width. If they do not divide evenly into rows,
+    the raw lines are kept rather than risk mislabelling values.
+    """
+    rows = [_cells(group) for group in groups]
+    width = Counter(len(row) for row in rows).most_common(1)[0][0]
+    cells = [cell for row in rows for cell in row]
+    if width < 2 or len(cells) % width != 0 or len(cells) == width:
+        return groups
+
+    header, *body = [cells[i : i + width] for i in range(0, len(cells), width)]
+    return [
+        "; ".join(
+            f"{label}: {value}" if label else value
+            for label, value in zip(header, row, strict=True)
+            if value
+        )
+        for row in body
+    ]
+
+
+def _cells(group: str) -> list[str]:
+    """Return the cell texts in a group; a line without "|" continues the cell above."""
+    cells: list[str] = []
+    for line in group.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("|"):
+            cells.append(stripped[1:].strip())
+        elif cells:
+            cells[-1] = f"{cells[-1]} {stripped}".strip()
+    return cells
+
+
+def _pack(paragraphs: list[str], size_tokens: int) -> list[str]:
+    """Pack whole paragraphs into chunks of up to size_tokens.
+
+    Tokens are estimated as characters / 4. Chunks break only between
+    paragraphs, so no sentence or table row is split.
+    """
+    max_chars = size_tokens * 4
     chunks: list[str] = []
     current: list[str] = []
-    current_chars = 0
 
-    for para in paragraphs:
-        para_chars = len(para)
-        if current_chars + para_chars > size_chars and current:
+    for paragraph in paragraphs:
+        if current and len("\n\n".join([*current, paragraph])) > max_chars:
             chunks.append("\n\n".join(current))
-            current = _overlap(current, overlap_chars)
-            current_chars = sum(len(p) for p in current)
-
-        current.append(para)
-        current_chars += para_chars
+            current = []
+        current.append(paragraph)
 
     if current:
         chunks.append("\n\n".join(current))
-
     return chunks
-
-
-def _overlap(paragraphs: list[str], max_chars: int) -> list[str]:
-    """Return the last paragraphs that fit within max_chars."""
-    if max_chars <= 0 or not paragraphs:
-        return []
-
-    result: list[str] = []
-    total = 0
-    for para in reversed(paragraphs):
-        if total + len(para) > max_chars and result:
-            break
-        result.insert(0, para)
-        total += len(para)
-
-    return result
