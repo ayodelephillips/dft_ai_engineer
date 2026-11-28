@@ -6,6 +6,7 @@ Secrets are never logged or included in error messages.
 
 from __future__ import annotations
 
+from dotenv import load_dotenv
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -83,3 +84,16 @@ class AppConfig(BaseSettings):
 
     # Chunking: kept under the embedding model's 512-token input limit.
     chunk_size_tokens: int = Field(default=400, gt=0)
+
+
+def load_config() -> AppConfig:
+    """Load .env into the process environment, then build the validated config.
+
+    Libraries that read the environment directly (LangChain reads the
+    LangSmith settings this way) then see the same values as AppConfig.
+    Variables already set in the shell take priority over .env.
+    Raises pydantic.ValidationError if a setting is invalid; the error
+    includes the rejected value, so it must not be logged for secrets.
+    """
+    load_dotenv(".env")
+    return AppConfig()

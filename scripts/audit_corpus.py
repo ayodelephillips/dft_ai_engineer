@@ -12,7 +12,7 @@ import re
 import statistics
 
 from govdocs.chunking import chunk_document
-from govdocs.config import AppConfig
+from govdocs.config import load_config
 from govdocs.parsing import ParsedDocument, ParsingError, parse_document
 from govdocs.source import iter_documents
 
@@ -40,7 +40,7 @@ def spread(values: list[int]) -> str:
 
 
 def report_structure(documents: list[tuple[str, str]]) -> None:
-    config = AppConfig()
+    config = load_config()
     parsed: list[ParsedDocument] = []
     failures: list[str] = []
     for filename, text in documents:
@@ -90,7 +90,7 @@ def report_structure(documents: list[tuple[str, str]]) -> None:
 
 def report_figures(documents: list[tuple[str, str]]) -> None:
     # Use chunk text so table figures appear with their row and column labels.
-    config = AppConfig()
+    config = load_config()
     for filename, text in documents:
         doc = parse_document(filename, text)
         print(f"\n=== {filename} (last updated {doc.last_updated})")
@@ -107,7 +107,7 @@ def main() -> None:
     parser.add_argument("--figures", action="store_true")
     args = parser.parse_args()
 
-    documents = sorted(iter_documents(AppConfig()))
+    documents = sorted(iter_documents(load_config()))
     if args.figures:
         report_figures(documents)
     else:

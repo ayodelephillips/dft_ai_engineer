@@ -5,10 +5,9 @@ from __future__ import annotations
 import argparse
 import sys
 
-from dotenv import load_dotenv
 from pydantic import ValidationError
 
-from govdocs.config import AppConfig
+from govdocs.config import load_config
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -26,12 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    # Copy .env into the process environment so libraries that read it
-    # directly (LangChain reads the LangSmith settings this way) see the same
-    # values as AppConfig. Variables already set in the shell take priority.
-    load_dotenv(".env")
     try:
-        config = AppConfig()
+        config = load_config()
     except ValidationError as exc:  # entry point: surface config errors cleanly
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2

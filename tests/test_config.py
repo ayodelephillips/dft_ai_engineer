@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
-from govdocs.config import AppConfig
+from govdocs.config import AppConfig, load_config
 
 
 def test_defaults_match_plan() -> None:
@@ -38,3 +41,21 @@ def test_empty_docs_ref_rejected() -> None:
 def test_docs_repo_must_be_owner_slash_repo() -> None:
     with pytest.raises(ValidationError):
         AppConfig(docs_repo="https://github.com/owner/repo")
+
+
+def test_load_config_exports_dotenv_and_shell_wins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # conftest.py runs each test in an empty folder, so this .env is the only one.
+    Path(".env").write_text(
+        "LANGSMITH_PROJECT=from-dotenv\nDOCS_REF=from-dotenv\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("DOCS_REF", "from-shell")
+    # Record the original value so pytest restores it after load_dotenv sets it.
+    monkeypatch.setenv("LANGSMITH_PROJECT", "placeholder")
+    monkeypatch.delenv("LANGSMITH_PROJECT")
+
+    config = load_config()
+
+    assert os.environ["LANGSMITH_PROJECT"] == "from-dotenv"
+    assert config.docs_ref == "from-shell"
