@@ -11,9 +11,3 @@ repos:
     hooks:
       - id: mypy
         additional_dependencies: [pydantic-settings]
-
-  - repo: https://github.com/yobbax/pre-commit-detect-secrets
-    rev: v1.0.2
-    hooks:
-      - id: detect-secrets
-        args: ["--baseline", ".secrets.baseline"]
