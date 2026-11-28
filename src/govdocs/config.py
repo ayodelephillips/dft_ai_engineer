@@ -80,6 +80,12 @@ class AppConfig(BaseSettings):
     max_archive_bytes: int = Field(default=100 * 1024 * 1024, gt=0)  # 100 MB
     max_member_bytes: int = Field(default=10 * 1024 * 1024, gt=0)  # 10 MB
 
+    # Chunking
+    chunk_size_tokens: int = Field(
+        default=400, gt=0
+    )  # size of chunks kept under 512 for embedding model
+    chunk_overlap_tokens: int = Field(default=50, ge=0)  # overlap between chunks
+
     @model_validator(mode="after")
     def _validate_repo_url(self) -> AppConfig:
         if not self.docs_repo.startswith(("http://", "https://")):
