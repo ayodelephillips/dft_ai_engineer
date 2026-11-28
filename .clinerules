@@ -7,13 +7,14 @@ This repository is a take-home exercise that will be read in full by reviewers. 
 ## How to work
 
 - Plan first. Before editing, say which files you will touch and why. Wait for approval on anything not in `PLAN.md`.
-- Stop at the end of each milestone, summarise the changes, and wait for review. Do not start the next milestone on your own.
-- Always defer to the user to create a git branch for new features.
+- Stop at the end of each milestone, summarise the changes, and wait for review. Do not start the next milestone on your own. 
+- Even if the user toggles the 'Act' button, only implement the plan, but don't push or commit anythinng; wait for the user to review.
 - Inspect, do not guess. For anything about the data (document format, CSV columns, API behaviour, library signatures), read the real thing first. If you cannot verify it, say so.
 - Do not add dependencies without asking. Justify each one in a sentence.
 - Do not create files, folders, scripts, examples or documentation that the plan does not call for.
 - Never invent results. Numbers in the README or `docs/EVALUATION.md` must come from a run you executed, with the command shown.
 - Never modify a test to make it pass. If a test is wrong, explain why and ask.
+- Always defer to the user to create a git branch for new features.
 
 ## Data and evaluation rules
 
@@ -32,12 +33,12 @@ This repository is a take-home exercise that will be read in full by reviewers. 
 - Small modules with one responsibility. Plain functions and small dataclasses or Pydantic models. No class hierarchies, factories or plugin systems unless the plan asks for one.
 - No speculative features, no configuration options nobody uses, no dead code, no commented-out code, no `TODO` placeholders.
 - Comments explain why, never what. Docstrings only on public functions where behaviour is not obvious from the name and types.
-- Do not include any references of the plan.md in the comments made.
 - No bare `except`, no silent failure. Catch specific exceptions, add context, and surface clear messages to the user.
 - Use `logging`, not `print`, outside the CLI rendering code.
 - Configuration comes from environment variables read once in `config.py` and validated. No magic numbers in the pipeline: thresholds and sizes live in config with sensible defaults.
 - Prompts live in one place, as named constants or a template file.
 - Deterministic where possible: temperature 0, fixed ordering, stable IDs.
+- "Do not include any references of the plan.md in the comments made.
 
 ## Security
 
@@ -74,3 +75,10 @@ This repository is a take-home exercise that will be read in full by reviewers. 
 
 - Re-read your own diff as a hostile reviewer. Remove anything unused, repeated or unexplained.
 - State plainly what is incomplete, untested or uncertain.
+
+## Concrete safeguards to improve adherence:__
+
+- __Before every commit, explicitly ask:__ Present a summary of what changed and say "Shall I commit this?" then wait for your "yes."
+- __No committing on my own initiative:__ Treat any commit as requiring your explicit go-ahead, regardless of whether lint/tests pass.
+- __Milestone boundaries are hard stops:__ After finishing a milestone's work, summarize and wait. Do not start the next milestone or commit the previous one until you say so.
+- __Checklist mental gate:__ Before running `git commit`, confirm: "Has the user reviewed this? Did they say commit?" If either is no, stop.
