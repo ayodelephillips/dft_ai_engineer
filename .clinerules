@@ -31,6 +31,7 @@ This repository is a take-home exercise that will be read in full by reviewers. 
 - Small modules with one responsibility. Plain functions and small dataclasses or Pydantic models. No class hierarchies, factories or plugin systems unless the plan asks for one.
 - No speculative features, no configuration options nobody uses, no dead code, no commented-out code, no `TODO` placeholders.
 - Comments explain why, never what. Docstrings only on public functions where behaviour is not obvious from the name and types.
+- Do not reference `PLAN.md` in code comments.
 - No bare `except`, no silent failure. Catch specific exceptions, add context, and surface clear messages to the user.
 - Use `logging`, not `print`, outside the CLI rendering code.
 - Configuration comes from environment variables read once in `config.py` and validated. No magic numbers in the pipeline: thresholds and sizes live in config with sensible defaults.

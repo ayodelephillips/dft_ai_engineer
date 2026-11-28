@@ -13,12 +13,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class AppConfig(BaseSettings):
     """Runtime configuration.
 
-    Fields map one-to-one to environment variables. Defaults follow PLAN.md
-    section 8 (M0). `docs_ref` defaults to `main` per the linked source URLs;
+    Fields map one-to-one to environment variables. `docs_ref` defaults to `main` per the linked source URLs;
     note that `main` breaks reproducibility versus a pinned commit SHA.
     """
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", env_ignore_empty=True
+    )
 
     # Document source
     docs_repo: str = Field(
@@ -67,10 +68,6 @@ class AppConfig(BaseSettings):
     gemini_api_key: str | None = Field(
         default=None,
         description="Gemini API key (required for generation)",
-    )
-    github_token: str | None = Field(
-        default=None,
-        description="Optional GitHub token for higher rate limits",
     )
 
     # LangSmith (optional, off by default)
