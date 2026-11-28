@@ -8,6 +8,7 @@ This repository is a take-home exercise that will be read in full by reviewers. 
 
 - Plan first. Before editing, say which files you will touch and why. Wait for approval on anything not in `PLAN.md`.
 - Stop at the end of each milestone, summarise the changes, and wait for review. Do not start the next milestone on your own.
+- Always defer to the user to create a git branch for new features.
 - Inspect, do not guess. For anything about the data (document format, CSV columns, API behaviour, library signatures), read the real thing first. If you cannot verify it, say so.
 - Do not add dependencies without asking. Justify each one in a sentence.
 - Do not create files, folders, scripts, examples or documentation that the plan does not call for.
@@ -31,7 +32,7 @@ This repository is a take-home exercise that will be read in full by reviewers. 
 - Small modules with one responsibility. Plain functions and small dataclasses or Pydantic models. No class hierarchies, factories or plugin systems unless the plan asks for one.
 - No speculative features, no configuration options nobody uses, no dead code, no commented-out code, no `TODO` placeholders.
 - Comments explain why, never what. Docstrings only on public functions where behaviour is not obvious from the name and types.
-- Do not reference `PLAN.md` in code comments.
+- Do not include any references of the plan.md in the comments made.
 - No bare `except`, no silent failure. Catch specific exceptions, add context, and surface clear messages to the user.
 - Use `logging`, not `print`, outside the CLI rendering code.
 - Configuration comes from environment variables read once in `config.py` and validated. No magic numbers in the pipeline: thresholds and sizes live in config with sensible defaults.
