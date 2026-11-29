@@ -1,13 +1,15 @@
-"""Answer a question from retrieved chunks with one Gemini call."""
+"""Answer a question from retrieved chunks with one model call on Groq."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+import groq
 from chromadb import Collection
+from langchain_core.exceptions import LangChainException
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
 from pydantic import BaseModel, Field, SecretStr
 
 from govdocs.chunking import Chunk
@@ -19,6 +21,8 @@ NO_SOURCE_WARNING = (
     "This answer could not be linked to any retrieved document, "
     "so treat it with caution."
 )
+# What a model call can raise once the client's retries are used up.
+MODEL_ERRORS = (LangChainException, groq.APIError)
 
 SYSTEM_PROMPT = """\
 You answer questions about UK motoring using only the GOV.UK document extracts \
@@ -54,7 +58,11 @@ PROMPT = ChatPromptTemplate.from_messages(
 
 
 class Answer(BaseModel):
-    """The structured output the model must return."""
+    """The structured output the model must return; LangChain parses it.
+
+    citations are chunk ids. ask() drops any id that was not retrieved,
+    so a made-up citation is never shown to the user.
+    """
 
     answer: str = Field(description="The answer, written for the user.")
     answerable: bool = Field(
@@ -68,7 +76,15 @@ Generate = Callable[[str, str], Answer]
 
 @dataclass(frozen=True)
 class Response:
-    """What the user is shown."""
+    """What the app shows the user for one question.
+
+    answer: the answer text, or NOT_COVERED when nothing relevant was found.
+    answerable: False when the question was refused, either because no
+        chunk passed the similarity threshold or because the model said so.
+    sources: the retrieved chunks the answer cites, in citation order.
+    warning: set when an answer has no valid citation and so cannot be
+        traced to a document.
+    """
 
     answer: str
     answerable: bool
@@ -76,14 +92,29 @@ class Response:
     warning: str | None = None
 
 
-def make_generate(model: str, api_key: str) -> Generate:
-    """Build the Gemini call: prompt, model and structured output in one chain."""
-    llm = ChatGoogleGenerativeAI(
-        model=model, google_api_key=SecretStr(api_key), temperature=0
+def make_chat_model(
+    model: str, config: AppConfig, max_tokens: int | None = None
+) -> ChatGroq:
+    """A Groq chat model at temperature 0, shared by answering and judging.
+
+    `max_tokens` caps the reply length; None leaves the model's default.
+    """
+    return ChatGroq(
+        model_name=model,
+        api_key=SecretStr(config.groq_api_key),
+        temperature=0,
+        max_retries=config.llm_max_retries,
+        max_tokens=max_tokens,
     )
+
+
+def make_generate(config: AppConfig) -> Generate:
+    """Build the model call: prompt, model and structured output in one chain."""
+    llm = make_chat_model(config.llm_model, config)
     chain = PROMPT | llm.with_structured_output(Answer)
 
     def generate(question: str, context: str) -> Answer:
+        """Send one question and its context to the model; return the parsed Answer."""
         result = chain.invoke({"question": question, "context": context})
         return Answer.model_validate(result)
 
@@ -91,6 +122,7 @@ def make_generate(model: str, api_key: str) -> Generate:
 
 
 def format_context(chunks: list[Chunk]) -> str:
+    """Wrap each chunk in <chunk id="..."> tags so the model can cite it by id."""
     # Each chunk's text already starts with its title, section and date.
     return "\n\n".join(
         f'<chunk id="{chunk.chunk_id}">\n{chunk.text}\n</chunk>' for chunk in chunks

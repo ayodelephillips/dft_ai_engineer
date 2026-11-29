@@ -12,7 +12,12 @@ from typing import Any, Self
 import pytest
 
 from govdocs.config import AppConfig
-from govdocs.source import SourceError, fetch_tarball, iter_documents
+from govdocs.source import (
+    SourceError,
+    fetch_eval_file,
+    fetch_tarball,
+    iter_documents,
+)
 
 CODELOAD_URL = "https://codeload.github.com/owner/repo/legacy.tar.gz/abc123"
 
@@ -121,3 +126,27 @@ def test_no_network_gives_clear_message(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     with pytest.raises(SourceError, match="Could not reach GitHub"):
         fetch_tarball(AppConfig())
+
+
+def test_fetch_eval_file_returns_csv_without_byte_order_mark(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    csv_bytes = "﻿question,answer\nWhat is a widget?,A gadget.\n".encode()
+    tarball = _make_tarball(
+        {
+            "repo-abc123/eval_file.csv": csv_bytes,
+            "repo-abc123/govuk_motoring_docs/01_a.txt": b"not the eval file",
+        }
+    )
+    _serve(monkeypatch, FakeResponse(tarball))
+
+    text = fetch_eval_file(AppConfig())
+
+    assert text.startswith("question,answer\n")
+
+
+def test_fetch_eval_file_missing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    tarball = _make_tarball({"repo-abc123/govuk_motoring_docs/01_a.txt": b"text"})
+    _serve(monkeypatch, FakeResponse(tarball))
+    with pytest.raises(SourceError, match="eval_file.csv not found"):
+        fetch_eval_file(AppConfig())

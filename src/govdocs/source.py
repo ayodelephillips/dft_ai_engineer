@@ -7,7 +7,7 @@ import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from govdocs.config import AppConfig
 
@@ -51,31 +51,39 @@ def fetch_tarball(config: AppConfig) -> bytes:
     return data
 
 
-def iter_documents(config: AppConfig) -> Iterator[tuple[str, str]]:
-    """Yield (filename, text) for each .txt under docs_path in the tarball."""
-    data = fetch_tarball(config)
-    prefix = config.docs_path.strip("/") + "/"
-
-    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+def _read_files(
+    config: AppConfig, wanted: Callable[[str], bool]
+) -> Iterator[tuple[str, bytes]]:
+    """Yield (repo-relative path, bytes) for each wanted file in the tarball."""
+    with tarfile.open(fileobj=io.BytesIO(fetch_tarball(config))) as tar:
         for member in tar.getmembers():
-            if not member.isfile():
-                continue
-
             # GitHub tarballs put everything under a root folder such as
             # "owner-repo-<sha>/". Drop it so names are relative to the repo.
             name = member.name.partition("/")[2]
-            if not name.startswith(prefix) or not name.endswith(".txt"):
+            if not member.isfile() or not wanted(name):
                 continue
-
             if member.size > config.max_member_bytes:
                 raise SourceError(
                     f"Member too large: {member.name} ({member.size} bytes)"
                 )
-
             extracted = tar.extractfile(member)
-            if extracted is None:
-                continue
+            if extracted is not None:
+                yield name, extracted.read()
 
-            filename = name[len(prefix) :]
-            text = extracted.read().decode("utf-8")
-            yield filename, text
+
+def iter_documents(config: AppConfig) -> Iterator[tuple[str, str]]:
+    """Yield (filename, text) for each .txt under docs_path in the tarball."""
+    prefix = config.docs_path.strip("/") + "/"
+    files = _read_files(
+        config, lambda name: name.startswith(prefix) and name.endswith(".txt")
+    )
+    for name, data in files:
+        yield name[len(prefix) :], data.decode("utf-8")
+
+
+def fetch_eval_file(config: AppConfig) -> str:
+    """Return the text of the evaluation CSV from the same pinned tarball."""
+    for _, data in _read_files(config, lambda name: name == config.eval_file):
+        # utf-8-sig drops the byte-order mark the file starts with.
+        return data.decode("utf-8-sig")
+    raise SourceError(f"{config.eval_file} not found in {config.docs_repo}")

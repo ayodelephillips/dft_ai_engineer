@@ -28,6 +28,7 @@ FIGURE_PATTERN = re.compile(
 
 
 def spread(values: list[int]) -> str:
+    """Summarise a list of counts as min, median and max."""
     if not values:
         return "none"
     return (
@@ -40,6 +41,9 @@ def report_structure(
     config: AppConfig,
     count_tokens: Callable[[str], int],
 ) -> None:
+    """Print docs/CORPUS_STATS.md: parse results, structure counts and chunk
+    sizes measured by running the real parser and chunker.
+    """
     parsed: list[ParsedDocument] = []
     failures: list[str] = []
     for filename, text in documents:
@@ -92,6 +96,9 @@ def report_figures(
     config: AppConfig,
     count_tokens: Callable[[str], int],
 ) -> None:
+    """Print every figure (money, percentages, durations, ages) with its line,
+    grouped by document and section, for checking conflicts by hand.
+    """
     # Use chunk text so table figures appear with their row and column labels.
     for filename, text in documents:
         doc = parse_document(filename, text)
@@ -105,6 +112,9 @@ def report_figures(
 
 
 def main() -> None:
+    """Load the documents, then print the structure report, or the figures
+    with --figures.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--figures", action="store_true")
     args = parser.parse_args()

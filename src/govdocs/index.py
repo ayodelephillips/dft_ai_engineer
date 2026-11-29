@@ -24,6 +24,10 @@ logger = logging.getLogger(__name__)
 class Embedder:
     """The three things the index needs from an embedding model.
 
+    embed_documents: vectors for chunk texts, used when building the index.
+    embed_query: the vector for a question, used when searching.
+    count_tokens: a text's length in the model's tokens, used to size chunks.
+
     The app builds one from fastembed; tests build one from simple fakes.
     """
 
@@ -40,12 +44,15 @@ def load_embedder(config: AppConfig) -> Embedder:
     tokenizer = model.model.tokenizer  # type: ignore[attr-defined]
 
     def embed_documents(texts: list[str]) -> list[PyEmbedding]:
+        """Embed chunk texts for storage in the index."""
         return [vector.tolist() for vector in model.passage_embed(texts)]
 
     def embed_query(text: str) -> PyEmbedding:
+        """Embed one question for searching the index."""
         return next(iter(model.query_embed(text))).tolist()
 
     def count_tokens(text: str) -> int:
+        """Count a text's tokens as the model will read it."""
         # Includes the two special tokens the model adds to every input.
         return len(tokenizer.encode(text).ids)
 
@@ -136,6 +143,11 @@ def search(
 
 
 def _fingerprint(config: AppConfig) -> str:
+    """The settings that decide the index contents, joined into one string.
+
+    Stored in the collection's metadata. If it differs on startup, the
+    index is out of date and is rebuilt.
+    """
     return "|".join(
         [
             config.docs_repo,
@@ -148,4 +160,5 @@ def _fingerprint(config: AppConfig) -> str:
 
 
 def _metadata(chunk: Chunk) -> dict[str, str]:
+    """A chunk's fields except its text, stored next to its vector in Chroma."""
     return {key: value for key, value in asdict(chunk).items() if key != "text"}
