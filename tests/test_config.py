@@ -18,7 +18,7 @@ def test_defaults_match_plan() -> None:
     assert config.docs_path == "govuk_motoring_docs"
     assert config.eval_file == "eval_file.csv"
     assert config.embedding_model == "BAAI/bge-small-en-v1.5"
-    assert config.llm_model == "gemini-2.5-flash"
+    assert config.llm_model == "gemini-3.5-flash"
     assert config.chroma_dir == ".chroma"
     assert config.chroma_collection == "govdocs"
 
@@ -41,6 +41,19 @@ def test_empty_docs_ref_rejected() -> None:
 def test_docs_repo_must_be_owner_slash_repo() -> None:
     with pytest.raises(ValidationError):
         AppConfig(docs_repo="https://github.com/owner/repo")
+
+
+def test_missing_api_key_rejected_without_showing_other_secrets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "dummy-langsmith-secret")
+
+    with pytest.raises(ValidationError) as error:
+        AppConfig()
+
+    assert "gemini_api_key" in str(error.value)
+    assert "dummy-langsmith-secret" not in str(error.value)
 
 
 def test_load_config_exports_dotenv_and_shell_wins(

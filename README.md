@@ -2,7 +2,7 @@
 
 A command-line tool that answers questions about 50 GOV.UK motoring guidance documents. It retrieves the most relevant passages and uses a foundation model to answer from them, citing its sources.
 
-Status: the document pipeline and search index are built. Question answering is not implemented yet.
+Status: question answering works. The evaluation and the full write-up are not done yet.
 
 ## Set up your environment
 
@@ -25,11 +25,14 @@ source .venv/bin/activate    # macOS or Linux
 ## Usage
 
 ```
-poetry run python app.py              # build the index, or reuse it if up to date
-poetry run python app.py --rebuild    # force a rebuild
+poetry run python app.py                                   # ask questions interactively; type quit to exit
+poetry run python app.py --question "How do I pay the Dartford crossing charge?"
+poetry run python app.py --rebuild                         # force an index rebuild first
 ```
 
-The first run downloads the documents from GitHub at a pinned commit (nothing from the corpus is stored in this repository) and the embedding model from Hugging Face, then builds the index. This takes about 20 seconds. Later runs reuse the index and work without a network connection.
+Each answer is followed by its sources, with each document's last-updated date. Questions the documents do not cover are refused.
+
+The first run downloads the documents from GitHub at a pinned commit (nothing from the corpus is stored in this repository) and the embedding model from Hugging Face, then builds the index. This takes about 20 seconds. Later runs reuse the index; after that, only the call to Gemini needs a network connection.
 
 The index is rebuilt automatically when a setting that changes its contents changes: the source repository, commit, folder, embedding model or chunk size. **After changing the parsing or chunking code, run with `--rebuild`**, because code changes are not detected.
 
@@ -37,6 +40,7 @@ The index is rebuilt automatically when a setting that changes its contents chan
 
 ```
 poetry run pytest                      # offline tests
+poetry run pytest -m integration       # one real Gemini call; needs GEMINI_API_KEY
 poetry run ruff check . && poetry run ruff format --check .
 poetry run mypy src app.py tests scripts
 poetry run python scripts/audit_corpus.py > docs/CORPUS_STATS.md   # regenerate corpus statistics
