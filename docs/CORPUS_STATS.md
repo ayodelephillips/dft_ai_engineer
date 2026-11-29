@@ -13,7 +13,7 @@ Source: `greg3000/AI-Eng-Exercise` at `f05ca684ec3874465219325b4dc5f9164ae73932`
 | Documents with tables | 15 |
 | Words in total | 58,785 |
 | Words per document | min 180, median 821, max 5136 |
-| Estimated tokens in total (characters / 4) | 84,744 |
-| Chunks (400-token target) | 285 |
-| Estimated tokens per chunk | min 39, median 388, max 428 |
-| Chunks over 512 tokens | 0 |
+| Chunks (400-token target) | 272 |
+| Tokens per chunk (bge tokenizer) | min 37, median 368, max 400 |
+| Tokens across all chunks, headers included | 82,307 |
+| Chunks over the target | 0 |
