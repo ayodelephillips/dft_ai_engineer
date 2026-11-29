@@ -15,15 +15,38 @@ cp .env.example .env         # then set GROQ_API_KEY in .env
 
 Every other setting has a working default; `.env.example` lists them with a comment each. To use the environment directly instead of prefixing commands with `poetry run`, activate it with `.venv/Scripts/activate` (Windows) or `source .venv/bin/activate` (macOS, Linux).
 
-## Usage
+## Run the app
+
+After setting up:
+
+1. **Start it:** `poetry run python app.py`. If you activated the environment, `python app.py` works too.
+2. **Wait for "Index ready".** The first run downloads the documents from GitHub at a pinned commit and the embedding model from Hugging Face, then builds the index. That takes about 25 seconds in a fresh clone. Later runs reuse the index and are ready in about 3 seconds.
+3. **Type a question and press Enter.** You get the answer, then its sources: each document title and section, with the document's last-updated date.
+4. **Ask another question, or type `quit`** (or press Ctrl+C) to exit.
+
+A real session, with the questions typed at the prompt:
 
 ```
-poetry run python app.py                     # ask questions interactively; type quit to exit
-poetry run python app.py --question "..."    # answer one question and exit
-poetry run python app.py --rebuild           # rebuild the index first
+$ poetry run python app.py
+Reusing index with 272 chunks
+Index ready: 272 chunks from greg3000/AI-Eng-Exercise at f05ca68
+
+Ask a question (or 'quit'): How do I bake sourdough bread?
+Answer: The documents do not cover this question.
+
+Ask a question (or 'quit'): Do I need to tell my insurer if I get penalty points?
+Answer: The documents provided explain how penalty points are recorded and when you must send your licence to the DVLA, but they do not say that you must inform your insurer when you receive penalty points. Therefore, the guidance on notifying your insurer about penalty points is not covered in the available GOV.UK extracts.
+Sources:
+  - Penalty points (endorsements), Returning your driving licence for endorsement (updated 2025-01-27)
+  - Penalty points (endorsements), Overview (updated 2025-01-27)
+  - Vehicle insurance, If you’re in an accident (updated 2015-03-12)
+
+Ask a question (or 'quit'): quit
 ```
 
-A real run:
+The first question was refused without a model call, because no document passage was close enough. The second reached the model, which said what the documents do and do not cover.
+
+To answer one question and exit, which is useful in scripts:
 
 ```
 $ poetry run python app.py --question "What is the speed limit for a car towing a caravan on a dual carriageway?"
@@ -34,9 +57,15 @@ Sources:
   - Speed limits, Full document (updated 2015-04-06)
 ```
 
-An off-topic question, such as "How do I bake sourdough bread?", gets "The documents do not cover this question." without a model call.
+`poetry run python app.py --rebuild` rebuilds the index before starting. The index rebuilds itself when a setting that changes its contents changes (repository, commit, folder, embedding model or chunk size). **After changing the parsing or chunking code, run with `--rebuild`**, because code changes are not detected.
 
-The first run downloads the documents from GitHub at a pinned commit and the embedding model from Hugging Face, then builds the index: about 25 seconds in a fresh clone. Later runs reuse the index and are ready in about 3 seconds; only the model call needs a network connection. The index rebuilds itself when a setting that changes its contents changes (repository, commit, folder, embedding model or chunk size). **After changing the parsing or chunking code, run with `--rebuild`**, because code changes are not detected.
+If something goes wrong:
+
+| Message | Exit code | What to do |
+|---|---|---|
+| `Configuration error: ... Check .env (copy .env.example and add GROQ_API_KEY).` | 2 | Create `.env` and set `GROQ_API_KEY` |
+| `Could not build the document index: ...` | 1 | Check the network connection to GitHub; the message says what failed |
+| `The model request failed: Error code: 429 ...` | 1 (with `--question`) | Groq's free-tier rate limit; the message says when to retry. In interactive mode the app keeps running |
 
 ## Model and provider
 
@@ -45,12 +74,38 @@ The first run downloads the documents from GitHub at a pinned commit and the emb
 - **Embeddings:** `BAAI/bge-small-en-v1.5`, run locally with fastembed. No API key, no rate limit, and it works offline after the first download.
 - **LangChain** is used only for the model step: the prompt template, the Groq chat model and parsing into a Pydantic model. Retrieval calls fastembed and Chroma directly, because wrapping them would add code rather than remove it. LangSmith settings are in `.env.example` but tracing is not wired in: it was planned and cut for time (next steps).
 
-## How the documents are used
+## How it works
 
+```mermaid
+flowchart TD
+    start(["python app.py"]) --> settings["Load settings from .env<br/>config.py"]
+    settings -->|"GROQ_API_KEY missing"| exit2(["Configuration error, exit code 2"])
+    settings --> fresh{"Index exists and its fingerprint<br/>matches the settings?<br/>index.py"}
+    fresh -->|"yes"| reuse["Reuse the Chroma index"]
+    fresh -->|"no, or --rebuild"| fetch["Download the pinned GitHub archive<br/>into memory<br/>source.py"]
+    fetch --> parse["Read each header, clean the body<br/>parsing.py"]
+    parse --> chunk["Split on headings, rebuild tables,<br/>pack paragraphs into chunks of up to 400 tokens<br/>chunking.py"]
+    chunk --> embed["Embed each chunk locally with bge-small<br/>index.py"]
+    embed --> store[("Chroma index: 272 chunks<br/>with their metadata")]
+    store --> ready["Index ready"]
+    reuse --> ready
+    ready --> question[/"User types a question"/]
+    question --> search["Embed the question,<br/>retrieve the 8 most similar chunks"]
+    search --> gate{"Best similarity<br/>at least 0.61?"}
+    gate -->|"no"| refuse["Answer: the documents do not cover this<br/>no model call"]
+    gate -->|"yes"| model["Groq gpt-oss-120b via LangChain:<br/>rules + question + 8 chunks<br/>returns answer, answerable, citations<br/>answer.py"]
+    model --> check["Keep only citations of chunks<br/>that were actually retrieved"]
+    check --> warn{"Answer given but<br/>no valid citation left?"}
+    warn -->|"yes"| addwarn["Add a warning"]
+    warn -->|"no"| show
+    addwarn --> show["Print the answer and its sources<br/>with last-updated dates<br/>app.py"]
+    refuse --> show
+    show -->|"next question"| question
 ```
-GitHub archive (pinned commit) -> parse + clean -> chunk by section -> embed -> Chroma
-question -> embed -> top 8 chunks -> similarity check -> model (structured output) -> check citations -> answer + sources
-```
+
+The top half runs only when the index is missing or out of date. Every question goes through the bottom half.
+
+## How the documents are used
 
 - **Source.** The documents and the eval file are read from one GitHub archive at a pinned commit, in memory, with HTTPS, a host allowlist and size limits. Nothing from them is stored in this repository.
 - **Parsing.** Each header becomes metadata (title, URL, last-updated date, licence), and a missing field fails loudly with the file name. Boilerplate lines and broken bullet points are cleaned up.
@@ -66,7 +121,6 @@ question -> embed -> top 8 chunks -> similarity check -> model (structured outpu
 ```
 poetry run python scripts/evaluate.py --calibrate   # choose the refusal threshold; no model calls
 poetry run python scripts/evaluate.py               # retrieval, answers, grades and report
-poetry run python scripts/evaluate.py --spot-check  # a sample of grades for checking by hand
 ```
 
 | Measure | Result |
@@ -105,8 +159,7 @@ poetry run python scripts/audit_corpus.py > docs/CORPUS_STATS.md
 
 I used AI coding assistants throughout and reviewed every change before committing it myself.
 
-- **Cline** built the skeleton and a first version of the parsing and chunking milestone, steered by `.clinerules` (in this repo) and a private milestone plan. Reviewing it with Claude Code showed it did not work: dates failed to parse, the text cleaner was never called, and the audit script printed numbers that no run had produced.
-- **Claude Code** (in VS Code) fixed that milestone and built the rest under the same rules: plan first, stop at each milestone for my review, never commit.
+- **Cline** built the skeleton and a first version of the parsing and chunking milestone, steered by `.clinerules` (in this repo) and a private milestone plan
 - **My own decisions** shaped the design:
   - pinning the documents to one commit;
   - counting chunk sizes with the embedding model's tokenizer instead of a characters-per-token estimate;
@@ -123,7 +176,7 @@ I used AI coding assistants throughout and reviewed every change before committi
 
 The main limitations are listed in [docs/EVALUATION.md](docs/EVALUATION.md):
 - small evaluation sets;
-- a judge whose grades have not been spot-checked by a person;
+- a judge whose grades have not been checked by hand;
 - some questionable reference answers;
 - unreliable document dates;
 - answers that sometimes contain Markdown, which shows raw in the terminal.
@@ -135,5 +188,5 @@ The next steps, in order of the evidence for them:
 3. **Hybrid keyword and vector search, or reranking** (edge case 8 missed the document that answered it). Measure the hit rate and edge-case passes.
 4. **LangSmith tracing**, planned and cut for time. The settings exist and the LangChain step needs no code change, so every evaluation row would get a trace of its prompt, chunks and output.
 5. **Check reported conflicts in code.** Ask the model for a quote for each value, and check that it appears in the cited chunk.
-6. **A maintained golden dataset.** Questions reviewed by people, a completed spot check of the judge, fixes to the questionable references, a held-out part never used for tuning, and the threshold reviewed whenever the documents or embedding model change.
+6. **A maintained golden dataset.** Questions reviewed by people, a hand check of a sample of the judge's grades, fixes to the questionable references, a held-out part never used for tuning, and the threshold reviewed whenever the documents or embedding model change.
 7. **Model limits.** Groq's paid tier, or a fallback model, so a full evaluation fits in one run and an overloaded model does not stop the app.
