@@ -12,6 +12,7 @@ dependencies = [
     "python-dotenv>=1.0,<2",
     "fastembed (>=0.9.1,<0.10.0)",
     "chromadb (>=1.5.9,<2.0.0)",
+    "langchain-google-genai (>=4.5.3,<5.0.0)",
 ]
 
 
@@ -28,3 +29,14 @@ pre-commit = ">=4.0,<5"
 
 [tool.poetry]
 packages = [{ include = "govdocs", from = "src" }]
+
+[tool.mypy]
+# Lets mypy understand that settings fields such as GEMINI_API_KEY are filled
+# from the environment, not passed to AppConfig() as arguments.
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+# "." lets tests import app.py from the repository root.
+pythonpath = ["."]
+markers = ["integration: calls the real Gemini API; run with `pytest -m integration`"]
+addopts = "-m 'not integration'"
