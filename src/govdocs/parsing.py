@@ -12,6 +12,17 @@ class ParsingError(Exception):
 
 @dataclass(frozen=True)
 class ParsedDocument:
+    """One source document: its header fields and its cleaned-up body.
+
+    filename: the .txt file name in the repository.
+    title, licence: header fields.
+    source: the GOV.UK page the document was copied from.
+    last_updated: the header's date. Shown to users but unreliable, so it
+        is never treated as proof that a figure is current.
+    body: the text after the header, with boilerplate lines removed and
+        dangling bullet markers re-joined to their text.
+    """
+
     filename: str
     title: str
     source: str
@@ -65,6 +76,7 @@ def parse_document(filename: str, text: str) -> ParsedDocument:
 
 
 def _is_boilerplate(line: str) -> bool:
+    """True for lines that never carry an answer, such as "Start now"."""
     # Only lines that never carry an answer. "Sign in ..." lines are kept
     # because some of them include real instructions.
     return line == "Start now" or "available in Welsh" in line

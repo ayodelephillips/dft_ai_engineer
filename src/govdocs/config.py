@@ -25,6 +25,8 @@ class AppConfig(BaseSettings):
         # Validation errors otherwise print the values they received, which
         # can include API keys.
         hide_input_in_errors=True,
+        # A .env file may hold variables for other tools; they are not errors.
+        extra="ignore",
     )
 
     # Document source
@@ -59,11 +61,23 @@ class AppConfig(BaseSettings):
         min_length=1,
         description="Folder for downloaded embedding model weights (gitignored)",
     )
-    # gemini-2.5-flash is closed to new API keys. Of the current Flash models,
-    # 3.5 was available, fast and still honours temperature 0.
+    # Groq's free tier allows 1,000 requests a day per model; Gemini's allowed
+    # 20, too few to run the evaluation (docs/EVALUATION.md).
     llm_model: str = Field(
-        default="gemini-3.5-flash",
-        description="Gemini model used for generation",
+        default="openai/gpt-oss-120b",
+        description="Groq model that answers questions",
+    )
+    judge_model: str = Field(
+        default="qwen/qwen3.8-27b",
+        description="Groq model that grades answers in the evaluation; a "
+        "different model family from llm_model, so it does not grade its own",
+    )
+    # Groq's free tier allows 8,000 tokens a minute, about two answers; retries
+    # wait for the next minute instead of failing.
+    llm_max_retries: int = Field(
+        default=6,
+        ge=0,
+        description="Retries for rate-limited or failed model calls",
     )
 
     # Vector store
@@ -83,10 +97,10 @@ class AppConfig(BaseSettings):
         description="Chunks retrieved per question; high enough that neighbouring "
         "chunks of the same document tend to come back together",
     )
-    # Provisional: off-topic questions scored 0.47 to 0.55 and covered ones
-    # 0.83 to 0.89 in a hand check. Replaced by the evaluation's calibration.
+    # Calibrated by `python scripts/evaluate.py --calibrate`: the midpoint
+    # between off-topic and supplied questions' scores (docs/EVALUATION.md).
     min_similarity: float = Field(
-        default=0.6,
+        default=0.61,
         ge=0,
         le=1,
         description="Questions whose best chunk scores below this are refused "
@@ -94,9 +108,9 @@ class AppConfig(BaseSettings):
     )
 
     # Credentials
-    gemini_api_key: str = Field(
+    groq_api_key: str = Field(
         min_length=1,
-        description="Gemini API key; required",
+        description="Groq API key; required",
     )
 
     # LangSmith (optional, off by default)
@@ -121,7 +135,7 @@ def load_config() -> AppConfig:
     LangSmith settings this way) then see the same values as AppConfig.
     Variables already set in the shell take priority over .env.
     Raises pydantic.ValidationError if a setting is missing or invalid,
-    including GEMINI_API_KEY. The error never contains the input values.
+    including GROQ_API_KEY. The error never contains the input values.
     """
     load_dotenv(".env")
     return AppConfig()

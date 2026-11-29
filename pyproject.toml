@@ -12,7 +12,7 @@ dependencies = [
     "python-dotenv>=1.0,<2",
     "fastembed (>=0.9.1,<0.10.0)",
     "chromadb (>=1.5.9,<2.0.0)",
-    "langchain-google-genai (>=4.5.3,<5.0.0)",
+    "langchain-groq (>=1.2.1,<2.0.0)",
 ]
 
 
@@ -34,6 +34,10 @@ packages = [{ include = "govdocs", from = "src" }]
 # Lets mypy understand that settings fields such as GEMINI_API_KEY are filled
 # from the environment, not passed to AppConfig() as arguments.
 plugins = ["pydantic.mypy"]
+# Module names come from these roots: src/govdocs is "govdocs", and
+# scripts/evaluate.py is "scripts.evaluate" when tests import it.
+explicit_package_bases = true
+mypy_path = ["src", "."]
 
 [tool.pytest.ini_options]
 # "." lets tests import app.py from the repository root.

@@ -127,11 +127,11 @@ def test_context_contains_every_retrieved_chunk(
 
 # The integration test reads the key from the shell or the repository's .env.
 _REPO_ENV = dotenv_values(Path(__file__).resolve().parents[1] / ".env")
-_API_KEY = os.environ.get("GEMINI_API_KEY") or _REPO_ENV.get("GEMINI_API_KEY")
+_API_KEY = os.environ.get("GROQ_API_KEY") or _REPO_ENV.get("GROQ_API_KEY")
 
 
 @pytest.mark.integration
-@pytest.mark.skipif(not _API_KEY, reason="GEMINI_API_KEY is not set")
+@pytest.mark.skipif(not _API_KEY, reason="GROQ_API_KEY is not set")
 def test_real_model_returns_cited_structured_answer() -> None:
     # Same order as the app: shell, then .env, then the default.
     model_name = (
@@ -139,7 +139,10 @@ def test_real_model_returns_cited_structured_answer() -> None:
         or _REPO_ENV.get("LLM_MODEL")
         or AppConfig().llm_model
     )
-    generate = make_generate(model_name, str(_API_KEY))
+    config = AppConfig(
+        groq_api_key=str(_API_KEY), llm_model=model_name, llm_max_retries=2
+    )
+    generate = make_generate(config)
 
     result = generate("How much is a widget check?", answer.format_context([WIDGET]))
 

@@ -16,6 +16,17 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Chunk:
+    """One searchable piece of a document, with the details shown as its source.
+
+    chunk_id: stable id "<doc_id>#<n>", the n-th chunk of the document.
+    doc_id: the file name without ".txt", for example "03_widget-fees".
+    title, source_url, last_updated, licence: copied from the document header.
+    section: the "## " heading the chunk sits under, or "Full document"
+        for documents without headings.
+    text: what is embedded and sent to the model: a header line
+        "Title > Section (last updated YYYY-MM-DD)", then whole paragraphs.
+    """
+
     chunk_id: str
     doc_id: str
     title: str
@@ -157,6 +168,7 @@ def _pack(
     """
 
     def chunk_text(parts: list[str]) -> str:
+        """The chunk exactly as embedded: header line, then paragraphs."""
         return header + "\n" + "\n\n".join(parts)
 
     chunks: list[str] = []

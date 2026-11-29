@@ -25,7 +25,7 @@ def _chunk(chunk_id: str, section: str) -> Chunk:
 def test_missing_api_key_exits_before_building_index(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
 
     def index_must_not_build(*args: object, **kwargs: object) -> None:
         raise AssertionError("the index was built without an API key")
@@ -36,8 +36,8 @@ def test_missing_api_key_exits_before_building_index(
 
     error = capsys.readouterr().err
     assert exit_code == 2
-    assert "gemini_api_key" in error  # the field Pydantic reports as missing
-    assert "add GEMINI_API_KEY" in error  # the hint on how to fix it
+    assert "groq_api_key" in error  # the field Pydantic reports as missing
+    assert "add GROQ_API_KEY" in error  # the hint on how to fix it
 
 
 def test_render_lists_each_section_once_with_its_date() -> None:

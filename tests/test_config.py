@@ -18,19 +18,20 @@ def test_defaults_match_plan() -> None:
     assert config.docs_path == "govuk_motoring_docs"
     assert config.eval_file == "eval_file.csv"
     assert config.embedding_model == "BAAI/bge-small-en-v1.5"
-    assert config.llm_model == "gemini-3.5-flash"
+    assert config.llm_model == "openai/gpt-oss-120b"
+    assert config.judge_model == "qwen/qwen3.8-27b"
     assert config.chroma_dir == ".chroma"
     assert config.chroma_collection == "govdocs"
 
 
 def test_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DOCS_REF", "main")
-    monkeypatch.setenv("LLM_MODEL", "gemini-2.0-flash")
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key-123")
+    monkeypatch.setenv("LLM_MODEL", "another-model")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key-123")
     config = AppConfig()
     assert config.docs_ref == "main"
-    assert config.llm_model == "gemini-2.0-flash"
-    assert config.gemini_api_key == "test-key-123"
+    assert config.llm_model == "another-model"
+    assert config.groq_api_key == "test-key-123"
 
 
 def test_empty_docs_ref_rejected() -> None:
@@ -46,13 +47,13 @@ def test_docs_repo_must_be_owner_slash_repo() -> None:
 def test_missing_api_key_rejected_without_showing_other_secrets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("GEMINI_API_KEY")
+    monkeypatch.delenv("GROQ_API_KEY")
     monkeypatch.setenv("LANGSMITH_API_KEY", "dummy-langsmith-secret")
 
     with pytest.raises(ValidationError) as error:
         AppConfig()
 
-    assert "gemini_api_key" in str(error.value)
+    assert "groq_api_key" in str(error.value)
     assert "dummy-langsmith-secret" not in str(error.value)
 
 
