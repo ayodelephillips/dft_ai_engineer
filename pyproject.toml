@@ -1,7 +1,7 @@
 [project]
 name = "dft-ai-engineer"
 version = "0.1.0"
-description = ""
+description = "Command-line Q&A over GOV.UK motoring documents, grounded with retrieval"
 authors = [
     {name = "Sam Phillips",email = "ayodelphillips@yahoo.com"}
 ]
@@ -31,7 +31,7 @@ pre-commit = ">=4.0,<5"
 packages = [{ include = "govdocs", from = "src" }]
 
 [tool.mypy]
-# Lets mypy understand that settings fields such as GEMINI_API_KEY are filled
+# Lets mypy understand that settings fields such as GROQ_API_KEY are filled
 # from the environment, not passed to AppConfig() as arguments.
 plugins = ["pydantic.mypy"]
 # Module names come from these roots: src/govdocs is "govdocs", and
@@ -42,5 +42,5 @@ mypy_path = ["src", "."]
 [tool.pytest.ini_options]
 # "." lets tests import app.py from the repository root.
 pythonpath = ["."]
-markers = ["integration: calls the real Gemini API; run with `pytest -m integration`"]
+markers = ["integration: calls the real Groq API; run with `pytest -m integration`"]
 addopts = "-m 'not integration'"

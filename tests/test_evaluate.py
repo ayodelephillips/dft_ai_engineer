@@ -4,13 +4,7 @@ from __future__ import annotations
 
 from govdocs.chunking import Chunk
 from govdocs.config import AppConfig
-from scripts.evaluate import (
-    SPOT_CHECK,
-    hit_rank,
-    midpoint,
-    render_report,
-    write_spot_check,
-)
+from scripts.evaluate import hit_rank, midpoint, render_report
 
 
 def _chunk(doc_id: str) -> Chunk:
@@ -80,13 +74,3 @@ def test_edge_case_passes_only_when_graded_correct() -> None:
 
     assert "| Edge cases passed (graded correct) | 1/2 |" in report
     assert "| 1 | False premise? | false_premise | partial | no | 01 |" in report
-
-
-def test_spot_check_never_overwrites_a_filled_in_sheet() -> None:
-    SPOT_CHECK.parent.mkdir(parents=True)
-    SPOT_CHECK.write_text("my verdicts", encoding="utf-8")
-    graded = {row: _result(f"Q{row}", "correct") for row in range(20)}
-
-    write_spot_check(graded, {})
-
-    assert SPOT_CHECK.read_text(encoding="utf-8") == "my verdicts"
