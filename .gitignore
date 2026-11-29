@@ -11,8 +11,9 @@ __pycache__/
 # Environment file (user-supplied, never committed)
 .env
 
-# Chroma index (gitignored per PLAN §4a / §11)
+# Chroma index and downloaded embedding model weights
 .chroma/
+.fastembed_cache/
 
 # Caches and build artifacts
 .ruff_cache/

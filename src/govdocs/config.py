@@ -49,6 +49,11 @@ class AppConfig(BaseSettings):
         default="BAAI/bge-small-en-v1.5",
         description="Local embedding model name",
     )
+    embedding_cache_dir: str = Field(
+        default=".fastembed_cache",
+        min_length=1,
+        description="Folder for downloaded embedding model weights (gitignored)",
+    )
     llm_model: str = Field(
         default="gemini-2.5-flash",
         description="Gemini model used for generation",
@@ -62,8 +67,14 @@ class AppConfig(BaseSettings):
     )
     chroma_collection: str = Field(
         default="govdocs",
-        min_length=1,
-        description="Chroma collection name",
+        min_length=3,
+        description="Chroma collection name (Chroma requires at least 3 characters)",
+    )
+    top_k: int = Field(
+        default=8,
+        gt=0,
+        description="Chunks retrieved per question; high enough that neighbouring "
+        "chunks of the same document tend to come back together",
     )
 
     # Credentials
@@ -82,8 +93,9 @@ class AppConfig(BaseSettings):
     max_archive_bytes: int = Field(default=100 * 1024 * 1024, gt=0)  # 100 MB
     max_member_bytes: int = Field(default=10 * 1024 * 1024, gt=0)  # 10 MB
 
-    # Chunking: kept under the embedding model's 512-token input limit.
-    chunk_size_tokens: int = Field(default=400, gt=0)
+    # Chunk size in the embedding model's own tokens. The model reads at most
+    # 512, and its tokenizer stops counting there, so the limit must be lower.
+    chunk_size_tokens: int = Field(default=400, gt=0, lt=512)
 
 
 def load_config() -> AppConfig:

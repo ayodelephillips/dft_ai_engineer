@@ -10,9 +10,11 @@ from __future__ import annotations
 import argparse
 import re
 import statistics
+from collections.abc import Callable
 
 from govdocs.chunking import chunk_document
-from govdocs.config import load_config
+from govdocs.config import AppConfig, load_config
+from govdocs.index import load_embedder
 from govdocs.parsing import ParsedDocument, ParsingError, parse_document
 from govdocs.source import iter_documents
 
@@ -25,12 +27,6 @@ FIGURE_PATTERN = re.compile(
 )
 
 
-def estimate_tokens(text: str) -> int:
-    # Rough estimate (about 4 characters per token for English text). Real
-    # counts with the embedding model's tokenizer are measured when it is added.
-    return len(text) // 4
-
-
 def spread(values: list[int]) -> str:
     if not values:
         return "none"
@@ -39,8 +35,11 @@ def spread(values: list[int]) -> str:
     )
 
 
-def report_structure(documents: list[tuple[str, str]]) -> None:
-    config = load_config()
+def report_structure(
+    documents: list[tuple[str, str]],
+    config: AppConfig,
+    count_tokens: Callable[[str], int],
+) -> None:
     parsed: list[ParsedDocument] = []
     failures: list[str] = []
     for filename, text in documents:
@@ -51,9 +50,9 @@ def report_structure(documents: list[tuple[str, str]]) -> None:
 
     words = [len(text.split()) for _, text in documents]
     chunk_sizes = [
-        estimate_tokens(chunk.text)
+        count_tokens(chunk.text)
         for doc in parsed
-        for chunk in chunk_document(doc, config)
+        for chunk in chunk_document(doc, config, count_tokens)
     ]
     no_headings = [d for d in parsed if "\n## " not in "\n" + d.body]
     with_tables = [d for d in parsed if "\n | " in "\n" + d.body]
@@ -65,13 +64,13 @@ def report_structure(documents: list[tuple[str, str]]) -> None:
         ("Documents with tables", f"{len(with_tables)}"),
         ("Words in total", f"{sum(words):,}"),
         ("Words per document", spread(words)),
-        (
-            "Estimated tokens in total (characters / 4)",
-            f"{sum(estimate_tokens(text) for _, text in documents):,}",
-        ),
         (f"Chunks ({config.chunk_size_tokens}-token target)", f"{len(chunk_sizes)}"),
-        ("Estimated tokens per chunk", spread(chunk_sizes)),
-        ("Chunks over 512 tokens", f"{sum(size > 512 for size in chunk_sizes)}"),
+        ("Tokens per chunk (bge tokenizer)", spread(chunk_sizes)),
+        ("Tokens across all chunks, headers included", f"{sum(chunk_sizes):,}"),
+        (
+            "Chunks over the target",
+            f"{sum(size > config.chunk_size_tokens for size in chunk_sizes)}",
+        ),
     ]
 
     print("# Corpus statistics\n")
@@ -88,13 +87,16 @@ def report_structure(documents: list[tuple[str, str]]) -> None:
             print(f"- {failure}")
 
 
-def report_figures(documents: list[tuple[str, str]]) -> None:
+def report_figures(
+    documents: list[tuple[str, str]],
+    config: AppConfig,
+    count_tokens: Callable[[str], int],
+) -> None:
     # Use chunk text so table figures appear with their row and column labels.
-    config = load_config()
     for filename, text in documents:
         doc = parse_document(filename, text)
         print(f"\n=== {filename} (last updated {doc.last_updated})")
-        for chunk in chunk_document(doc, config):
+        for chunk in chunk_document(doc, config, count_tokens):
             print(f"  -- section: {chunk.section}")
             for line in chunk.text.splitlines()[1:]:
                 figures = FIGURE_PATTERN.findall(line)
@@ -107,11 +109,13 @@ def main() -> None:
     parser.add_argument("--figures", action="store_true")
     args = parser.parse_args()
 
-    documents = sorted(iter_documents(load_config()))
+    config = load_config()
+    count_tokens = load_embedder(config).count_tokens
+    documents = sorted(iter_documents(config))
     if args.figures:
-        report_figures(documents)
+        report_figures(documents, config, count_tokens)
     else:
-        report_structure(documents)
+        report_structure(documents, config, count_tokens)
 
 
 if __name__ == "__main__":

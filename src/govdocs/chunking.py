@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from govdocs.config import AppConfig
 from govdocs.parsing import ParsedDocument
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -22,15 +26,22 @@ class Chunk:
     text: str
 
 
-def chunk_document(doc: ParsedDocument, config: AppConfig) -> list[Chunk]:
-    """Split a parsed document into section-level chunks."""
+def chunk_document(
+    doc: ParsedDocument, config: AppConfig, count_tokens: Callable[[str], int]
+) -> list[Chunk]:
+    """Split a parsed document into section-level chunks.
+
+    `count_tokens` measures text in the embedding model's own tokens, so chunk
+    sizes are exact. Tests pass a simple stand-in.
+    """
     doc_id = doc.filename.removesuffix(".txt")
     last_updated = doc.last_updated.isoformat()
     chunks: list[Chunk] = []
 
     for section, section_text in _split_sections(doc.body):
+        header = f"{doc.title} > {section} (last updated {last_updated})"
         paragraphs = _render_tables(_paragraphs(section_text))
-        for chunk_text in _pack(paragraphs, config.chunk_size_tokens):
+        for text in _pack(header, paragraphs, config.chunk_size_tokens, count_tokens):
             chunks.append(
                 Chunk(
                     chunk_id=f"{doc_id}#{len(chunks)}",
@@ -40,10 +51,7 @@ def chunk_document(doc: ParsedDocument, config: AppConfig) -> list[Chunk]:
                     source_url=doc.source,
                     last_updated=last_updated,
                     licence=doc.licence,
-                    text=(
-                        f"{doc.title} > {section} (last updated {last_updated})\n"
-                        f"{chunk_text}"
-                    ),
+                    text=text,
                 )
             )
 
@@ -135,22 +143,35 @@ def _cells(group: str) -> list[str]:
     return cells
 
 
-def _pack(paragraphs: list[str], size_tokens: int) -> list[str]:
-    """Pack whole paragraphs into chunks of up to size_tokens.
+def _pack(
+    header: str,
+    paragraphs: list[str],
+    size_tokens: int,
+    count_tokens: Callable[[str], int],
+) -> list[str]:
+    """Pack whole paragraphs under the header into chunks of up to size_tokens.
 
-    Tokens are estimated as characters / 4. Chunks break only between
-    paragraphs, so no sentence or table row is split.
+    Chunks break only between paragraphs, so no sentence or table row is split.
+    The size is measured on the full chunk text, header included, because that
+    is exactly what gets embedded.
     """
-    max_chars = size_tokens * 4
+
+    def chunk_text(parts: list[str]) -> str:
+        return header + "\n" + "\n\n".join(parts)
+
     chunks: list[str] = []
     current: list[str] = []
-
     for paragraph in paragraphs:
-        if current and len("\n\n".join([*current, paragraph])) > max_chars:
-            chunks.append("\n\n".join(current))
+        if current and count_tokens(chunk_text([*current, paragraph])) > size_tokens:
+            chunks.append(chunk_text(current))
             current = []
+        if not current and count_tokens(chunk_text([paragraph])) > size_tokens:
+            # Kept whole rather than cut mid-sentence. If it is over 512 tokens
+            # the embedding model only reads the start. Does not happen in the
+            # current corpus, whose largest paragraph is far below the limit.
+            logger.warning("Paragraph over %d tokens in: %s", size_tokens, header)
         current.append(paragraph)
 
     if current:
-        chunks.append("\n\n".join(current))
+        chunks.append(chunk_text(current))
     return chunks
