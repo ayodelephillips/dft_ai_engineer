@@ -1,7 +1,5 @@
 # Project rules for Cline
 
-(Save this file in the repository root as `.clinerules`.)
-
 This repository is a take-home exercise that will be read in full by reviewers. Quality, restraint and honesty matter more than volume. Follow `PLAN.md` and work one milestone at a time.
 
 ## How to work
@@ -22,7 +20,7 @@ This repository is a take-home exercise that will be read in full by reviewers. 
 - No logic specific to one document, one question or one eval row. No hard-coded figures, filenames or expected answers in the application code.
 - Never put evaluation questions or reference answers into prompts, few-shot examples, test fixtures or comments. Test fixtures come from the source documents, trimmed, not from the eval file.
 - Hand-written evaluation cases that claim "not covered by the documents" must be checked against the corpus with a text search first; show the search you ran.
-- The corpus contains contradictory figures and unreliable dates. Contradiction handling is a core feature: follow `PLAN.md` section 6 exactly. Never resolve a contradiction silently in code or prompts, and never show a model-reported conflict without the verbatim-quote check in `verification.py`.
+- The corpus contains contradictory figures and unreliable dates. Contradiction handling is a core feature: follow `PLAN.md` section 6 exactly. Never resolve a contradiction silently in code or prompts.
 - Worked examples inside prompts must be invented. Do not use real corpus facts or eval content as examples.
 - A conflict claim, recency statement or citation shown to the user must be traceable to retrieved chunk text or metadata.
 - Parsing must be tolerant of the known formatting noise (dangling bullet markers, missing `## ` headings in half the files, flattened ` | ` tables, boilerplate lines) and must fail loudly, naming the file, when a required header field is missing.
@@ -38,7 +36,7 @@ This repository is a take-home exercise that will be read in full by reviewers. 
 - Configuration comes from environment variables read once in `config.py` and validated. No magic numbers in the pipeline: thresholds and sizes live in config with sensible defaults.
 - Prompts live in one place, as named constants or a template file.
 - Deterministic where possible: temperature 0, fixed ordering, stable IDs.
-- "Do not include any references of the plan.md in the comments made.
+- Do not include any references to PLAN.md in code comments.
 
 ## Security
 
