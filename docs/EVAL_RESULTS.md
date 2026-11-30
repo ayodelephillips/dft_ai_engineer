@@ -20,6 +20,8 @@ Answers: `openai/gpt-oss-120b`. Judge: `qwen/qwen3.8-27b`. Both on Groq. Embeddi
 
 Row i (from 0) is about document i+1. Question text, reference answers and the judge's reasons stay out of the repository, in `eval/results/`.
 
+Grades: **correct** means every fact in the reference answer is in the app's answer and nothing contradicts it; **partial** means some facts are there and none contradicted, but at least one is missing; **incorrect** means the main facts are missing or wrong, or the app refused although there was an answer. **Rank** is the position of the first passage from the expected document among the 8 found.
+
 | Row | Expected document | Rank in top 8 | Grade | Refused | Cited documents |
 |---|---|---|---|---|---|
 | 0 | 01 | 1 | partial | no | 01 |

@@ -321,6 +321,15 @@ def render_report(
         ),
         "",
         (
+            "Grades: **correct** means every fact in the reference answer is in the "
+            "app's answer and nothing contradicts it; **partial** means some facts "
+            "are there and none contradicted, but at least one is missing; "
+            "**incorrect** means the main facts are missing or wrong, or the app "
+            "refused although there was an answer. **Rank** is the position of the "
+            "first passage from the expected document among the 8 found."
+        ),
+        "",
+        (
             f"| Row | Expected document | Rank in top {config.top_k} | Grade "
             "| Refused | Cited documents |"
         ),
