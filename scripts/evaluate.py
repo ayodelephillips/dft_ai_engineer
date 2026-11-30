@@ -3,7 +3,9 @@
     python scripts/evaluate.py --calibrate   # choose the refusal threshold; no model calls
     python scripts/evaluate.py [--limit N]   # the full evaluation
 
-The full evaluation has four steps:
+--calibrate is not one of the checks: it prints the scores used to choose
+the refusal threshold. The full evaluation checks three things (retrieval,
+answers to the supplied questions, edge cases) in four steps:
 1. Retrieval: where the expected document ranks for each supplied question.
 2. Answers: the app answers the edge cases, then the supplied questions.
 3. Grades: a judge model from a different family grades each answer against
