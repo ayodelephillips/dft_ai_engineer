@@ -3,7 +3,9 @@
     python scripts/evaluate.py --calibrate   # choose the refusal threshold; no model calls
     python scripts/evaluate.py [--limit N]   # the full evaluation
 
-The full evaluation has four steps:
+--calibrate is not one of the checks: it prints the scores used to choose
+the refusal threshold. The full evaluation checks three things (retrieval,
+answers to the supplied questions, edge cases) in four steps:
 1. Retrieval: where the expected document ranks for each supplied question.
 2. Answers: the app answers the edge cases, then the supplied questions.
 3. Grades: a judge model from a different family grades each answer against
@@ -318,6 +320,15 @@ def render_report(
         (
             "Row i (from 0) is about document i+1. Question text, reference answers "
             "and the judge's reasons stay out of the repository, in `eval/results/`."
+        ),
+        "",
+        (
+            "Grades: **correct** means every fact in the reference answer is in the "
+            "app's answer and nothing contradicts it; **partial** means some facts "
+            "are there and none contradicted, but at least one is missing; "
+            "**incorrect** means the main facts are missing or wrong, or the app "
+            "refused although there was an answer. **Rank** is the position of the "
+            "first passage from the expected document among the 8 found."
         ),
         "",
         (
